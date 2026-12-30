@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Five Crowns (7-Player Pass & Play)</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Five Crowns (Online & Pass & Play)</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -47,8 +47,7 @@
 
     .title-group h1 { font-size: 1.1rem; font-weight: 700; color: var(--accent); }
     .title-group p { font-size: 0.78rem; color: var(--text-muted); }
-
-    .header-actions { display: flex; gap: 8px; }
+    .header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
     button {
       background: var(--surface-light);
@@ -59,7 +58,7 @@
       font-size: 0.9rem;
       font-weight: 600;
       cursor: pointer;
-      transition: transform 0.08s ease, background 0.15s ease;
+      transition: transform 0.08s, background 0.15s;
     }
     button:active { transform: scale(0.97); }
     button.primary { background: var(--accent); color: #0f172a; }
@@ -86,7 +85,40 @@
       border: 1px solid var(--surface-light);
     }
 
-    /* Setup Screen */
+    .mode-bar {
+      display: flex;
+      gap: 8px;
+      background: var(--bg);
+      padding: 5px;
+      border-radius: 12px;
+      margin-bottom: 14px;
+    }
+    .mode-bar button { flex: 1; background: transparent; color: var(--text-muted); }
+    .mode-bar button.active { background: var(--accent); color: #0f172a; }
+
+    .room-box {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 14px;
+      background: var(--bg);
+      padding: 12px;
+      border-radius: 10px;
+    }
+    .room-box input {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--surface-light);
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 1rem;
+      text-transform: uppercase;
+      width: 140px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+    }
+
     .player-inputs {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
@@ -103,20 +135,14 @@
     }
     .player-row input {
       flex: 1;
-      background: transparent;
+      background: none;
       border: none;
       color: var(--text);
       font-size: 0.95rem;
       outline: none;
     }
-    .player-row button {
-      padding: 4px 8px;
-      font-size: 0.8rem;
-      background: transparent;
-      color: var(--text-muted);
-    }
+    .player-row button { padding: 4px 8px; font-size: 0.8rem; background: none; color: var(--text-muted); }
 
-    /* Privacy Curtain */
     #curtain-screen {
       flex: 1;
       display: flex;
@@ -131,16 +157,40 @@
     #curtain-screen p { color: var(--text-muted); max-width: 340px; line-height: 1.4; }
     #curtain-btn { padding: 16px 28px; font-size: 1.1rem; }
 
-    /* Table / Piles */
     .status-banner {
-      background: rgba(245, 158, 11, 0.14);
-      border: 1px solid rgba(245, 158, 11, 0.4);
-      color: #fde68a;
-      padding: 10px 14px;
-      border-radius: 10px;
-      font-size: 0.9rem;
+      background: linear-gradient(90deg, rgba(16, 185, 129, 0.28), rgba(245, 158, 11, 0.28));
+      border: 2px solid var(--success);
+      color: #ecfdf5;
+      padding: 14px 16px;
+      border-radius: 12px;
+      font-size: 1.05rem;
+      font-weight: 800;
       text-align: center;
+      animation: pulse-out 1.8s infinite ease-in-out;
     }
+    @keyframes pulse-out {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.45); }
+      50% { box-shadow: 0 0 18px 4px rgba(16, 185, 129, 0.35); }
+    }
+
+    .turn-strip {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+      margin-bottom: 12px;
+    }
+    .turn-pill {
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--bg);
+      color: var(--text-muted);
+      border: 1px solid var(--surface-light);
+    }
+    .turn-pill.active { background: var(--accent); color: #0f172a; border-color: var(--accent); }
+    .turn-pill.went-out { background: var(--success); color: #0f172a; border-color: var(--success); }
 
     .piles-row {
       display: flex;
@@ -149,15 +199,9 @@
       flex-wrap: wrap;
       margin: 6px 0;
     }
-    .pile-box {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 6px;
-    }
+    .pile-box { display: flex; flex-direction: column; align-items: center; gap: 6px; }
     .pile-label { font-size: 0.8rem; color: var(--text-muted); }
 
-    /* Cards */
     .card {
       width: 68px;
       height: 98px;
@@ -173,7 +217,7 @@
       user-select: none;
       cursor: pointer;
       position: relative;
-      transition: transform 0.12s ease, box-shadow 0.12s ease;
+      transition: transform 0.12s, box-shadow 0.12s, opacity 0.15s;
       border: 2px solid transparent;
     }
     .card.back {
@@ -189,22 +233,47 @@
       border-color: var(--accent);
       box-shadow: 0 10px 18px rgba(245, 158, 11, 0.45);
     }
-    .card.wild {
-      background: #fef9c3;
-      border-color: #eab308;
+    .card.wild { background: #fef9c3; border-color: #eab308; }
+    .card.matched {
+      opacity: 0.38;
+      transform: scale(0.95);
+      border-color: var(--success);
+      filter: grayscale(40%);
+    }
+    .matched-tag {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: var(--success);
+      color: #0f172a;
+      font-size: 0.6rem;
+      font-weight: 900;
+      padding: 2px 5px;
+      border-radius: 4px;
+      white-space: nowrap;
     }
     .wild-badge {
       position: absolute;
       top: 50%;
       left: 50%;
       transform: translate(-50%, -50%);
-      font-size: 0.65rem;
+      font-size: 0.62rem;
       background: #eab308;
       color: #0f172a;
       padding: 1px 4px;
       border-radius: 4px;
       font-weight: 900;
     }
+    .pts-tag {
+      position: absolute;
+      bottom: 4px;
+      right: 5px;
+      font-size: 0.6rem;
+      color: #64748b;
+      font-weight: 700;
+    }
+
     .suit-stars { color: #ca8a04; }
     .suit-hearts { color: #dc2626; }
     .suit-diamonds { color: #e11d48; }
@@ -233,35 +302,40 @@
       margin-top: 8px;
     }
 
-    /* Tables */
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 0.9rem;
+    .score-counter {
+      background: var(--bg);
+      border: 1px solid var(--surface-light);
+      border-radius: 12px;
+      padding: 14px;
+      text-align: center;
+      margin: 10px 0;
     }
-    th, td {
-      padding: 10px 8px;
-      text-align: left;
-      border-bottom: 1px solid var(--surface-light);
+    .score-counter .big {
+      font-size: 2rem;
+      font-weight: 900;
+      color: var(--accent);
     }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { padding: 10px 8px; text-align: left; border-bottom: 1px solid var(--surface-light); }
     th { color: var(--text-muted); font-weight: 600; }
     td.num, th.num { text-align: right; }
+
     .badge-out {
-      background: rgba(16, 185, 129, 0.2);
-      color: #6ee7b7;
-      padding: 2px 6px;
+      background: var(--success);
+      color: #0f172a;
+      padding: 2px 7px;
       border-radius: 6px;
       font-size: 0.72rem;
-      font-weight: 700;
+      font-weight: 800;
       margin-left: 6px;
     }
-    .score-neg { color: #34d399; font-weight: 700; }
+    .score-neg { color: #34d399; font-weight: 800; }
 
-    /* Modal */
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.7);
+      background: rgba(0, 0, 0, 0.72);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -280,6 +354,22 @@
     }
     .modal h3 { margin-bottom: 12px; color: var(--accent); }
     .modal-footer { margin-top: 14px; display: flex; justify-content: flex-end; gap: 8px; }
+
+    .toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--success);
+      color: #0f172a;
+      font-weight: 900;
+      font-size: 1.15rem;
+      padding: 14px 24px;
+      border-radius: 999px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.45);
+      z-index: 60;
+      text-align: center;
+    }
   </style>
 </head>
 <body>
@@ -287,34 +377,51 @@
 <header>
   <div class="title-group">
     <h1>Five Crowns</h1>
-    <p id="header-sub">Pass &amp; Play • Up to 7 Players</p>
+    <p id="header-sub">Up to 7 Players • First Out = -1</p>
   </div>
   <div class="header-actions">
-    <button id="btn-scores" class="hidden" onclick="toggleScoreModal(true)">Scores</button>
-    <button id="btn-sound" onclick="toggleSound()">Sound: On</button>
-    <button id="btn-reset" class="danger" onclick="confirmNewGame()">New Game</button>
+    <button id="btn-scores" class="hidden">Scores</button>
+    <button id="btn-sound">Sound: On</button>
+    <button id="btn-reset" class="danger">New Game</button>
   </div>
 </header>
+
+<div id="toast-alert" class="toast hidden"></div>
 
 <main>
   <!-- SETUP -->
   <section id="setup-screen" class="panel">
+    <div class="mode-bar">
+      <button id="mode-pass" class="active">Pass &amp; Play (1 Device)</button>
+      <button id="mode-online">Online Room (Firebase)</button>
+    </div>
+
+    <div id="online-controls" class="hidden">
+      <div class="room-box">
+        <button id="btn-create-room" class="primary">Host New Room</button>
+        <span style="color:var(--text-muted); font-size:0.85rem;">OR</span>
+        <input id="join-code-input" type="text" maxlength="6" placeholder="CODE">
+        <button id="btn-join-room" class="success">Join Room</button>
+      </div>
+      <div id="room-status" style="font-size:0.9rem; color:var(--accent); margin-bottom:10px;"></div>
+    </div>
+
     <h2>Start a New Game</h2>
     <p style="color: var(--text-muted); margin-top: 6px; font-size: 0.9rem;">
-      House rule enabled: the player who goes out first each round scores <strong>-1 point</strong>.
+      House rule enabled: first player out scores <strong>-1 pt</strong>. Wilds = 20 pts, Jokers = 50 pts, J=11, Q=12, K=13.
     </p>
     <div id="player-inputs" class="player-inputs"></div>
     <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-      <button id="btn-add-player" onclick="addPlayerInput()">+ Add Player</button>
-      <button class="primary" onclick="startGame()">Deal Round 1 (3s Wild)</button>
+      <button id="btn-add-player">+ Add Player</button>
+      <button id="btn-start-game" class="primary">Deal Round 1 (3s Wild)</button>
     </div>
   </section>
 
-  <!-- PRIVACY CURTAIN -->
+  <!-- PRIVACY CURTAIN (Pass & Play only) -->
   <section id="curtain-screen" class="panel hidden">
     <h2 id="curtain-title">Pass to Player</h2>
-    <p id="curtain-msg">Make sure nobody else is peeking at the screen before you reveal your hand.</p>
-    <button id="curtain-btn" class="primary" onclick="revealTurn()">Tap to Reveal Hand</button>
+    <p id="curtain-msg">Make sure nobody else is peeking before you reveal your hand.</p>
+    <button id="curtain-btn" class="primary">Tap to Reveal Hand</button>
   </section>
 
   <!-- ACTIVE PLAY -->
@@ -322,14 +429,16 @@
     <div id="last-turn-banner" class="status-banner hidden"></div>
 
     <div class="panel">
+      <div id="turn-strip" class="turn-strip"></div>
+
       <div class="piles-row">
         <div class="pile-box">
           <div class="pile-label">Draw Pile (<span id="deck-count">0</span>)</div>
-          <div id="draw-pile" class="card back" onclick="drawFromDeck()">★</div>
+          <div id="draw-pile" class="card back">★</div>
         </div>
         <div class="pile-box">
           <div class="pile-label">Discard Pile</div>
-          <div id="discard-pile-slot" onclick="drawFromDiscard()"></div>
+          <div id="discard-pile-slot"></div>
         </div>
       </div>
 
@@ -339,15 +448,202 @@
           <span id="turn-phase-text" style="color: var(--text-muted); font-size: 0.85rem; margin-left: 6px;"></span>
         </div>
         <div style="display: flex; gap: 6px;">
-          <button onclick="sortHand('rank')">Sort Rank</button>
-          <button onclick="sortHand('suit')">Sort Suit</button>
+          <button id="btn-sort-rank">Sort Rank</button>
+          <button id="btn-sort-suit">Sort Suit</button>
         </div>
       </div>
 
       <div id="hand-grid" class="hand-grid"></div>
 
       <div class="controls-bar">
-        <button id="btn-discard" class="primary" disabled onclick="discardSelected()">Discard Selected</button>
+        <button id="btn-move-left" disabled>◀ Move</button>
+        <button id="btn-move-right" disabled>Move ▶</button>
+        <button id="btn-discard" class="primary" disabled>Discard Selected</button>
+        <button id="btn-go-out" class="success" disabled>Go Out (-1 pt)</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- MANUAL SCORING SCREEN -->
+  <section id="scoring-screen" class="panel hidden">
+    <h2 id="scoring-title" style="color: var(--accent);">Score Your Hand</h2>
+    <p id="scoring-subtitle" style="color: var(--text-muted); margin-top: 4px; font-size: 0.9rem;">
+      Tap every card that is part of a valid <strong>book or run</strong> to exclude it (0 pts). Only bright, unselected cards count toward your score.
+    </p>
+
+    <div id="scoring-status-pills" class="turn-strip" style="margin-top: 12px;"></div>
+
+    <div class="score-counter">
+      <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; font-weight: 700;">Leftover Score</div>
+      <div id="scoring-live-pts" class="big">0 pts</div>
+    </div>
+
+    <div id="scoring-hand-grid" class="hand-grid"></div>
+
+    <div class="controls-bar">
+      <button id="btn-mark-all-matched">All Laid Down (0 pts)</button>
+      <button id="btn-clear-matched">Reset Taps</button>
+      <button id="btn-confirm-score" class="success">Confirm My Score</button>
+    </div>
+  </section>
+
+  <!-- ROUND SUMMARY -->
+  <section id="summary-screen" class="panel hidden">
+    <h2 id="summary-title" style="color: var(--accent);">Round Complete</h2>
+    <p id="summary-subtitle" style="color: var(--text-muted); margin: 4px 0 12px; font-size: 0.9rem;"></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Player</th>
+          <th class="num">Round Pts</th>
+          <th class="num">Total</th>
+        </tr>
+      </thead>
+      <tbody id="summary-tbody"></tbody>
+    </table>
+    <div style="margin-top: 16px; display: flex; justify-content: flex-end;">
+      <button id="btn-next-round" class="primary">Next Round</button>
+    </div>
+  </section>
+
+  <!-- FINAL PODIUM -->
+  <section id="gameover-screen" class="panel hidden">
+    <h2 style="color: var(--accent); text-align: center;">Game Over!</h2>
+    <p id="winner-banner" style="text-align: center; font-size: 1.2rem; margin: 10px 0 18px;"></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Place</th>
+          <th>Player</th>
+          <th class="num">Final Score</th>
+        </tr>
+      </thead>
+      <tbody id="gameover-tbody"></tbody>
+    </table>
+    <div style="margin-top: 16px; display: flex; justify-content: center;">
+      <button id="btn-play-again" class="primary">Play Again</button>
+    </div>
+  </section>
+</main>
+
+<!-- SCORE MODAL -->
+<div id="score-modal" class="modal-backdrop hidden">
+  <div class="modal">
+    <h3>Current Standings</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Player</th>
+          <th class="num">Total Score</th>
+        </tr>
+      </thead>
+      <tbody id="modal-scores-tbody"></tbody>
+    </table>
+    <div class="modal-footer">
+      <button id="btn-close-scores">Close</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+  import { getDatabase, ref, set, onValue } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyB31pvnNmsUKSh7VRo-Q2yZ714kOykIbdo",
+    authDomain: "family-games-14eca.firebaseapp.com",
+    databaseURL: "https://family-games-14eca-default-rtdb.firebaseio.com",
+    projectId: "family-games-14eca",
+    storageBucket: "family-games-14eca.firebasestorage.app",
+    messagingSenderId: "142464533336",
+    appId: "1:142464533336:web:6ac0b2339801e4577cdb2d"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getDatabase(app);
+
+  const DEFAULT_NAMES = ["Chester", "Jamie", "Gabriel", "Liam", "Si", "Hadlee", "Elijah"];
+  const SUITS = [
+    { key: "stars", symbol: "★", cls: "suit-stars" },
+    { key: "hearts", symbol: "♥", cls: "suit-hearts" },
+    { key: "diamonds", symbol: "♦", cls: "suit-diamonds" },
+    { key: "clubs", symbol: "♣", cls: "suit-clubs" },
+    { key: "spades", symbol: "♠", cls: "suit-spades" }
+  ];
+  const RANKS = [3,4,5,6,7,8,9,10,11,12,13];
+  const RANK_LABEL = { 3:"3",4:"4",5:"5",6:"6",7:"7",8:"8",9:"9",10:"10",11:"J",12:"Q",13:"K",0:"JOKER" };
+
+  let soundOn = true;
+  let mode = "pass"; // "pass" | "online"
+  let roomCode = null;
+  let myPlayerIndex = null;
+  let selectedCardIdx = null;
+  let unsubRoom = null;
+  let setupNames = [...DEFAULT_NAMES];
+  let matchedIdxSet = new Set();
+  let passScoringIdx = 0;
+
+  let state = null;
+  const $ = (id) => document.getElementById(id);
+
+  function playChime() {
+    if (!soundOn) return;
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = "triangle";
+      o.frequency.setValueAtTime(523.25, ctx.currentTime);
+      o.frequency.exponentialRampToValueAtTime(1046.5, ctx.currentTime + 0.18);
+      g.gain.setValueAtTime(0.18, ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(); o.stop(ctx.currentTime + 0.45);
+    } catch {}
+  }
+
+  function showToast(msg) {
+    const t = $("toast-alert");
+    t.textContent = msg;
+    t.classList.remove("hidden");
+    setTimeout(() => t.classList.add("hidden"), 3200);
+  }
+
+  function cardPoints(card, wildRank) {
+    if (card.suit === "joker") return 50;
+    if (card.rank === wildRank) return 20;
+    return card.rank;
+  }
+
+  function buildDeck() {
+    const deck = [];
+    for (let copy = 0; copy < 2; copy++) {
+      for (const s of SUITS) {
+        for (const r of RANKS) {
+          deck.push({ id: `${copy}-${s.key}-${r}`, suit: s.key, rank: r });
+        }
+      }
+      for (let j = 0; j < 3; j++) {
+        deck.push({ id: `${copy}-joker-${j}`, suit: "joker", rank: 0 });
+      }
+    }
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+    return deck;
+  }
+
+  function renderSetupInputs() {
+    const box = $("player-inputs");
+    box.innerHTML = "";
+    setupNames.forEach((name, idx) => {
+      const row = document.createElement("div");
+      row.className = "player-row";
+      row.innerHTML = `
+        <span style="color: var(--text-muted); font-size: 0.8rem;">#${idx + 1}</span>
+        <input type="text" value="${name}" placeholder="Player ${idx + 1}">
+        <button ${setupNames.length <= 2 ? "disabled" : imary" disabled onclick="discardSelected()">Discard Selected</button>
         <button id="btn-go-out" class="success" disabled onclick="attemptGoOut()">Go Out (-1 pt)</button>
       </div>
     </div>

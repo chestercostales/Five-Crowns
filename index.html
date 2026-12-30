@@ -4,6 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Five Crowns (Online & Pass & Play)</title>
+  <!-- Standard Firebase SDKs (won't block page scripts if offline) -->
+  <script src="https://www.gstatic.com/firebasejs/11.0.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/11.0.2/firebase-database-compat.js"></script>
   <style>
     :root {
       --bg: #0f172a;
@@ -545,10 +548,7 @@
   </div>
 </div>
 
-<script type="module">
-  import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-  import { getDatabase, ref, set, onValue } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
-
+<script>
   const firebaseConfig = {
     apiKey: "AIzaSyB31pvnNmsUKSh7VRo-Q2yZ714kOykIbdo",
     authDomain: "family-games-14eca.firebaseapp.com",
@@ -559,8 +559,18 @@
     appId: "1:142464533336:web:6ac0b2339801e4577cdb2d"
   };
 
-  const app = initializeApp(firebaseConfig);
-  const db = getDatabase(app);
+  let db = null;
+  let fbError = null;
+  try {
+    if (window.firebase) {
+      if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+      db = firebase.database();
+    } else {
+      fbError = "Firebase SDK did not load (check internet connection).";
+    }
+  } catch (err) {
+    fbError = err.message || "Firebase init error";
+  }
 
   const DEFAULT_NAMES = ["Chester", "Jamie", "Gabriel", "Liam", "Si", "Hadlee", "Elijah"];
   const SUITS = [
@@ -574,16 +584,16 @@
   const RANK_LABEL = { 3:"3",4:"4",5:"5",6:"6",7:"7",8:"8",9:"9",10:"10",11:"J",12:"Q",13:"K",0:"JOKER" };
 
   let soundOn = true;
-  let mode = "pass"; // "pass" | "online"
+  let mode = "pass";
   let roomCode = null;
   let myPlayerIndex = null;
   let selectedCardIdx = null;
-  let unsubRoom = null;
+  let activeRoomRef = null;
   let setupNames = [...DEFAULT_NAMES];
   let matchedIdxSet = new Set();
   let passScoringIdx = 0;
-
   let state = null;
+
   const $ = (id) => document.getElementById(id);
 
   function playChime() {
@@ -634,7 +644,7 @@
     return deck;
   }
 
-  function renderSetupInputs() {
+function renderSetupInputs() {
     const box = $("player-inputs");
     box.innerHTML = "";
     setupNames.forEach((name, idx) => {
@@ -643,564 +653,517 @@
       row.innerHTML = `
         <span style="color: var(--text-muted); font-size: 0.8rem;">#${idx + 1}</span>
         <input type="text" value="${name}" placeholder="Player ${idx + 1}">
-        <button ${setupNames.length <= 2 ? "disabled" : imary" disabled onclick="discardSelected()">Discard Selected</button>
-        <button id="btn-go-out" class="success" disabled onclick="attemptGoOut()">Go Out (-1 pt)</button>
-      </div>
-    </div>
-  </section>
-
-  <!-- ROUND SUMMARY -->
-  <section id="summary-screen" class="panel hidden">
-    <h2 id="summary-title" style="color: var(--accent);">Round Complete</h2>
-    <p id="summary-subtitle" style="color: var(--text-muted); margin: 4px 0 12px; font-size: 0.9rem;"></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Player</th>
-          <th class="num">Round Pts</th>
-          <th class="num">Total</th>
-        </tr>
-      </thead>
-      <tbody id="summary-tbody"></tbody>
-    </table>
-    <div style="margin-top: 16px; display: flex; justify-content: flex-end;">
-      <button id="btn-next-round" class="primary" onclick="nextRound()">Next Round</button>
-    </div>
-  </section>
-
-  <!-- FINAL PODIUM -->
-  <section id="gameover-screen" class="panel hidden">
-    <h2 style="color: var(--accent); text-align: center;">Game Over!</h2>
-    <p id="winner-banner" style="text-align: center; font-size: 1.2rem; margin: 10px 0 18px;"></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Place</th>
-          <th>Player</th>
-          <th class="num">Final Score</th>
-        </tr>
-      </thead>
-      <tbody id="gameover-tbody"></tbody>
-    </table>
-    <div style="margin-top: 16px; display: flex; justify-content: center;">
-      <button class="primary" onclick="confirmNewGame()">Play Again</button>
-    </div>
-  </section>
-</main>
-
-<!-- SCORE MODAL -->
-<div id="score-modal" class="modal-backdrop hidden" onclick="if(event.target===this) toggleScoreModal(false)">
-  <div class="modal">
-    <h3>Current Standings</h3>
-    <table>
-      <thead>
-        <tr>
-          <th>Player</th>
-          <th class="num">Total Score</th>
-        </tr>
-      </thead>
-      <tbody id="modal-scores-tbody"></tbody>
-    </table>
-    <div class="modal-footer">
-      <button onclick="toggleScoreModal(false)">Close</button>
-    </div>
-  </div>
-</div>
-
-<script>
-  const STORAGE_KEY = 'five_crowns_7p_neg1_v1';
-  const SUITS = [
-    { id: 'stars', sym: '★', cls: 'suit-stars' },
-    { id: 'hearts', sym: '♥', cls: 'suit-hearts' },
-    { id: 'clubs', sym: '♣', cls: 'suit-clubs' },
-    { id: 'spades', sym: '♠', cls: 'suit-spades' },
-    { id: 'diamonds', sym: '♦', cls: 'suit-diamonds' }
-  ];
-  const RANKS = [
-    { val: 3, label: '3' }, { val: 4, label: '4' }, { val: 5, label: '5' },
-    { val: 6, label: '6' }, { val: 7, label: '7' }, { val: 8, label: '8' },
-    { val: 9, label: '9' }, { val: 10, label: '10' }, { val: 11, label: 'J' },
-    { val: 12, label: 'Q' }, { val: 13, label: 'K' }
-  ];
-  const DEFAULT_NAMES = ['Chester', 'Jamie', 'Gabriel', 'Liam', 'Si', 'Hadlee', 'Elijah'];
-
-  let state = {
-    phase: 'setup', // setup | curtain | play | summary | gameover
-    players: [],
-    scores: [],
-    roundScores: [],
-    hands: [],
-    deck: [],
-    discard: [],
-    round: 1, // 1..11 (cards dealt = round + 2, wild = round + 2)
-    currentPlayer: 0,
-    dealer: 0,
-    hasDrawn: false,
-    selectedCardId: null,
-    wentOutPlayer: null,
-    lastTurnsRemaining: 0,
-    soundOn: true
-  };
-
-  let setupNames = [...DEFAULT_NAMES];
-  let uidCounter = 1;
-
-  function beep(freq = 520, dur = 0.08) {
-    if (!state.soundOn) return;
-    try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.frequency.value = freq;
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + dur);
-      osc.stop(ctx.currentTime + dur);
-    } catch {}
+        <button ${setupNames.length <= 2 ? "disabled" : ""}>✕</button>
+      `;
+      row.querySelector("input").oninput = (e) => { setupNames[idx] = e.target.value; };
+      row.querySelector("button").onclick = () => {
+        setupNames.splice(idx, 1);
+        renderSetupInputs();
+      };
+      box.appendChild(row);
+    });
+    $("btn-add-player").disabled = setupNames.length >= 7;
   }
 
-  function toggleSound() {
-    state.soundOn = !state.soundOn;
-    document.getElementById('btn-sound').textContent = `Sound: ${state.soundOn ? 'On' : 'Off'}`;
-    saveState();
+  function newRoundState(players, round, existingTotals) {
+    const wildRank = round + 2;
+    const cardsEach = wildRank;
+    const deck = buildDeck();
+    const hands = players.map(() => []);
+    for (let c = 0; c < cardsEach; c++) {
+      for (let p = 0; p < players.length; p++) {
+        hands[p].push(deck.pop());
+      }
+    }
+    const discard = [deck.pop()];
+    return {
+      phase: "play",
+      round,
+      wildRank,
+      players,
+      totals: existingTotals || players.map(() => 0),
+      lastRoundPts: players.map(() => 0),
+      scoredFlags: players.map(() => false),
+      deck,
+      discard,
+      hands,
+      turnIndex: (round - 1) % players.length,
+      turnPhase: "draw",
+      firstOutIndex: null,
+      finalTurnsLeft: 0,
+      lastToastId: 0,
+      lastToastMsg: ""
+    };
   }
 
   function saveState() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  }
-
-  function loadState() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && parsed.phase) {
-          state = parsed;
-          document.getElementById('btn-sound').textContent = `Sound: ${state.soundOn ? 'On' : 'Off'}`;
-          render();
-          return;
-        }
-      }
-    } catch {}
-    renderSetupInputs();
-    render();
-  }
-
-  function renderSetupInputs() {
-    const container = document.getElementById('player-inputs');
-    container.innerHTML = '';
-    setupNames.forEach((name, idx) => {
-      const row = document.createElement('div');
-      row.className = 'player-row';
-      row.innerHTML = `
-        <span style="color: var(--text-muted); font-size: 0.8rem;">#${idx + 1}</span>
-        <input type="text" value="${name}" placeholder="Player ${idx + 1}"
-          oninput="setupNames[${idx}] = this.value" />
-        ${setupNames.length > 2 ? `<button onclick="removePlayerInput(${idx})">✕</button>` : ''}
-      `;
-      container.appendChild(row);
-    });
-    document.getElementById('btn-add-player').disabled = setupNames.length >= 7;
-  }
-
-  function addPlayerInput() {
-    if (setupNames.length >= 7) return;
-    setupNames.push(`Player ${setupNames.length + 1}`);
-    renderSetupInputs();
-  }
-
-  function removePlayerInput(idx) {
-    setupNames.splice(idx, 1);
-    renderSetupInputs();
-  }
-
-  function buildDeck() {
-    const deck = [];
-    for (let d = 0; d < 2; d++) {
-      for (const s of SUITS) {
-        for (const r of RANKS) {
-          deck.push({ id: uidCounter++, rank: r.val, label: r.label, suit: s.id, sym: s.sym, cls: s.cls, isJoker: false });
-        }
-      }
-      for (let j = 0; j < 3; j++) {
-        deck.push({ id: uidCounter++, rank: 0, label: 'JKR', suit: 'joker', sym: '🃏', cls: 'suit-joker', isJoker: true });
-      }
-    }
-    for (let i = deck.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [deck[i], deck[j]] = [deck[j], deck[i]];
-    }
-    return deck;
-  }
-
-  function wildRank() {
-    return state.round + 2;
-  }
-
-  function isWild(card) {
-    return card.isJoker || card.rank === wildRank();
-  }
-
-  function cardPoints(card) {
-    if (card.isJoker) return 50;
-    if (card.rank === wildRank()) return 20;
-    return card.rank;
-  }
-
-  function startGame() {
-    const names = setupNames.map((n, i) => n.trim() || `Player ${i + 1}`);
-    if (names.length < 2) return;
-    state.players = names;
-    state.scores = names.map(() => 0);
-    state.dealer = 0;
-    state.round = 1;
-    dealRound();
-  }
-
-  function dealRound() {
-    const cardsPerPlayer = state.round + 2;
-    state.deck = buildDeck();
-    state.discard = [];
-    state.hands = state.players.map(() => []);
-    for (let c = 0; c < cardsPerPlayer; c++) {
-      for (let p = 0; p < state.players.length; p++) {
-        state.hands[p].push(state.deck.pop());
-      }
-    }
-    state.discard.push(state.deck.pop());
-    state.currentPlayer = (state.dealer + 1) % state.players.length;
-    state.hasDrawn = false;
-    state.selectedCardId = null;
-    state.wentOutPlayer = null;
-    state.lastTurnsRemaining = 0;
-    state.phase = 'curtain';
-    saveState();
-    render();
-  }
-
-  function revealTurn() {
-    beep(620, 0.06);
-    state.phase = 'play';
-    saveState();
-    render();
-  }
-
-  function replenishDeckIfEmpty() {
-    if (state.deck.length === 0 && state.discard.length > 1) {
-      const top = state.discard.pop();
-      state.deck = state.discard;
-      state.discard = [top];
-      for (let i = state.deck.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [state.deck[i], state.deck[j]] = [state.deck[j], state.deck[i]];
-      }
-    }
-  }
-
-  function drawFromDeck() {
-    if (state.hasDrawn) return;
-    replenishDeckIfEmpty();
-    const card = state.deck.pop();
-    if (!card) return;
-    state.hands[state.currentPlayer].push(card);
-    state.hasDrawn = true;
-    beep(480, 0.06);
-    saveState();
-    render();
-  }
-
-  function drawFromDiscard() {
-    if (state.hasDrawn || state.discard.length === 0) return;
-    const card = state.discard.pop();
-    state.hands[state.currentPlayer].push(card);
-    state.hasDrawn = true;
-    beep(560, 0.06);
-    saveState();
-    render();
-  }
-
-  function selectCard(id) {
-    state.selectedCardId = state.selectedCardId === id ? null : id;
-    renderPlay();
-  }
-
-  function sortHand(by) {
-    const hand = state.hands[state.currentPlayer];
-    if (by === 'rank') {
-      hand.sort((a, b) => (a.isJoker ? 99 : a.rank) - (b.isJoker ? 99 : b.rank));
+    if (mode === "online" && roomCode && db) {
+      db.ref(`rooms/five-crowns/${roomCode}`).set(state).catch((err) => {
+        $("room-status").textContent = "Firebase save error: " + err.message;
+      });
     } else {
-      hand.sort((a, b) => a.suit.localeCompare(b.suit) || a.rank - b.rank);
-    }
-    saveState();
-    renderPlay();
-  }
-
-  function discardSelected() {
-    if (!state.hasDrawn || state.selectedCardId == null) return;
-    const hand = state.hands[state.currentPlayer];
-    const idx = hand.findIndex(c => c.id === state.selectedCardId);
-    if (idx === -1) return;
-    const [removed] = hand.splice(idx, 1);
-    state.discard.push(removed);
-    state.selectedCardId = null;
-    state.hasDrawn = false;
-    beep(380, 0.07);
-    advanceTurn();
-  }
-
-  function attemptGoOut() {
-    if (!state.hasDrawn || state.selectedCardId == null) {
-      alert('Draw a card and select 1 card to discard before going out.');
-      return;
-    }
-    const hand = state.hands[state.currentPlayer];
-    const idx = hand.findIndex(c => c.id === state.selectedCardId);
-    if (idx === -1) return;
-    const remaining = hand.filter((_, i) => i !== idx);
-    const valid = isHandAllMelds(remaining);
-    if (!valid) {
-      const ok = confirm('Auto-check did not confirm every card is in a Book or Run. Override and go out anyway?');
-      if (!ok) return;
-    }
-    const [removed] = hand.splice(idx, 1);
-    state.discard.push(removed);
-    state.selectedCardId = null;
-    state.hasDrawn = false;
-    beep(760, 0.14);
-
-    if (state.wentOutPlayer === null) {
-      state.wentOutPlayer = state.currentPlayer;
-      state.lastTurnsRemaining = state.players.length - 1;
-    }
-    advanceTurn();
-  }
-
-  // Exact backtracking meld checker (books of 3+ same rank, runs of 3+ sequential same suit)
-  function isHandAllMelds(cards) {
-    if (cards.length === 0) return true;
-    const wilds = cards.filter(isWild).length;
-    const naturals = cards.filter(c => !isWild(c));
-    return canPartition(naturals, wilds);
-  }
-
-  function canPartition(naturals, wilds) {
-    if (naturals.length === 0) return wilds === 0 || wilds >= 3;
-    const first = naturals[0];
-    const rest = naturals.slice(1);
-
-    // 1. Try books of same rank using first
-    const sameRank = rest.filter(c => c.rank === first.rank);
-    const maxBookSize = sameRank.length + 1 + wilds;
-    for (let size = 3; size <= maxBookSize; size++) {
-      for (let useNat = 0; useNat <= Math.min(sameRank.length, size - 1); useNat++) {
-        const needWild = size - 1 - useNat;
-        if (needWild > wilds) continue;
-        const removeIds = new Set(sameRank.slice(0, useNat).map(c => c.id));
-        const nextNat = rest.filter(c => !removeIds.has(c.id));
-        if (canPartition(nextNat, wilds - needWild)) return true;
-      }
-    }
-
-    // 2. Try runs of same suit containing first
-    const suitCards = rest.filter(c => c.suit === first.suit);
-    const availableByRank = new Map();
-    for (const c of suitCards) {
-      if (!availableByRank.has(c.rank)) availableByRank.set(c.rank, []);
-      availableByRank.get(c.rank).push(c);
-    }
-
-    for (let start = 3; start <= first.rank; start++) {
-      for (let end = Math.max(first.rank, start + 2); end <= 13; end++) {
-        if (end - start + 1 < 3) continue;
-        let needWild = 0;
-        const removeIds = new Set();
-        for (let r = start; r <= end; r++) {
-          if (r === first.rank) continue;
-          const bucket = availableByRank.get(r);
-          if (bucket && bucket.length > 0) {
-            removeIds.add(bucket[0].id);
-          } else {
-            needWild++;
-          }
-        }
-        if (needWild <= wilds) {
-          const nextNat = rest.filter(c => !removeIds.has(c.id));
-          if (canPartition(nextNat, wilds - needWild)) return true;
-        }
-      }
-    }
-    return false;
-  }
-
-  function advanceTurn() {
-    if (state.wentOutPlayer !== null) {
-      if (state.currentPlayer !== state.wentOutPlayer) {
-        state.lastTurnsRemaining--;
-      }
-      if (state.lastTurnsRemaining <= 0) {
-        finishRound();
-        return;
-      }
-    }
-    state.currentPlayer = (state.currentPlayer + 1) % state.players.length;
-    state.phase = 'curtain';
-    saveState();
-    render();
-  }
-
-  function finishRound() {
-    state.roundScores = state.players.map((_, idx) => {
-      if (idx === state.wentOutPlayer) return -1; // House rule: -1 for going out first
-      const hand = state.hands[idx];
-      if (isHandAllMelds(hand)) return 0;
-      return hand.reduce((sum, c) => sum + cardPoints(c), 0);
-    });
-    state.roundScores.forEach((pts, idx) => {
-      state.scores[idx] += pts;
-    });
-    state.phase = 'summary';
-    saveState();
-    render();
-  }
-
-  function nextRound() {
-    if (state.round >= 11) {
-      state.phase = 'gameover';
-    } else {
-      state.round++;
-      state.dealer = (state.dealer + 1) % state.players.length;
-      dealRound();
-      return;
-    }
-    saveState();
-    render();
-  }
-
-  function confirmNewGame() {
-    if (state.phase !== 'setup' && !confirm('Start a brand new game and clear current progress?')) return;
-    localStorage.removeItem(STORAGE_KEY);
-    state.phase = 'setup';
-    renderSetupInputs();
-    render();
-  }
-
-  function toggleScoreModal(show) {
-    const modal = document.getElementById('score-modal');
-    if (show) {
-      const tbody = document.getElementById('modal-scores-tbody');
-      const ranked = state.players.map((p, i) => ({ name: p, score: state.scores[i] }))
-        .sort((a, b) => a.score - b.score);
-      tbody.innerHTML = ranked.map(r => `
-        <tr>
-          <td>${r.name}</td>
-          <td class="num ${r.score < 0 ? 'score-neg' : ''}">${r.score}</td>
-        </tr>
-      `).join('');
-      modal.classList.remove('hidden');
-    } else {
-      modal.classList.add('hidden');
+      localStorage.setItem("fiveCrownsState", JSON.stringify(state));
+      render();
     }
   }
 
-  function renderCardHTML(card, selectable = false, selected = false) {
-    const wild = isWild(card);
-    const cls = `card ${wild ? 'wild' : ''} ${selected ? 'selected' : ''} ${card.cls}`;
-    const click = selectable ? `onclick="selectCard(${card.id})"` : '';
-    return `
-      <div class="${cls}" ${click}>
-        <div class="card-corner">${card.label}<br>${card.isJoker ? '' : card.sym}</div>
-        <div class="card-center">${card.sym}</div>
-        ${wild ? '<div class="wild-badge">WILD</div>' : ''}
-        <div class="card-corner bottom">${card.label}<br>${card.isJoker ? '' : card.sym}</div>
-      </div>
+  function renderCardEl(card, wildRank, opts = {}) {
+    const el = document.createElement("div");
+    const isWild = card.suit === "joker" || card.rank === wildRank;
+    const sObj = SUITS.find(s => s.key === card.suit) || { symbol: "★", cls: "suit-joker" };
+    el.className = `card ${isWild ? "wild" : ""} ${opts.selected ? "selected" : ""} ${opts.matched ? "matched" : ""}`;
+    const rTxt = RANK_LABEL[card.rank];
+    const pts = cardPoints(card, wildRank);
+
+    el.innerHTML = `
+      <div class="card-corner ${sObj.cls}">${card.suit === "joker" ? "🃏" : rTxt} ${card.suit === "joker" ? "" : sObj.symbol}</div>
+      <div class="card-center ${sObj.cls}">${card.suit === "joker" ? "JOKER" : sObj.symbol}</div>
+      ${opts.matched ? `<div class="matched-tag">LAID DOWN</div>` : (isWild ? `<div class="wild-badge">WILD</div>` : "")}
+      <div class="pts-tag">${opts.matched ? "0pt" : pts + "pt"}</div>
+      <div class="card-corner bottom ${sObj.cls}">${card.suit === "joker" ? "🃏" : rTxt}</div>
     `;
+    return el;
   }
 
-  function renderPlay() {
-    const banner = document.getElementById('last-turn-banner');
-    if (state.wentOutPlayer !== null) {
-      banner.textContent = `${state.players[state.wentOutPlayer]} went out (-1 pt)! Final turns left: ${state.lastTurnsRemaining}`;
-      banner.classList.remove('hidden');
-    } else {
-      banner.classList.add('hidden');
+  function showOnly(id) {
+    ["setup-screen","curtain-screen","play-screen","scoring-screen","summary-screen","gameover-screen"].forEach(s => {
+      $(s).classList.toggle("hidden", s !== id);
+    });
+  }
+
+  function nextUnscoredIndex(fromIdx = 0) {
+    for (let i = fromIdx; i < state.players.length; i++) {
+      if (!state.scoredFlags[i]) return i;
+    }
+    return -1;
+  }
+
+  function renderScoringScreen() {
+    showOnly("scoring-screen");
+    const activeIdx = mode === "online" && myPlayerIndex !== null ? myPlayerIndex : passScoringIdx;
+    const alreadyDone = state.scoredFlags[activeIdx];
+    const isFirstOut = activeIdx === state.firstOutIndex;
+
+    const pills = $("scoring-status-pills");
+    pills.innerHTML = "";
+    state.players.forEach((p, i) => {
+      const pill = document.createElement("div");
+      const done = state.scoredFlags[i];
+      pill.className = "turn-pill" + (done ? " went-out" : "") + (i === activeIdx && !done ? " active" : "");
+      pill.textContent = p + (i === state.firstOutIndex ? " (OUT -1)" : (done ? " ✓" : " ..."));
+      pills.appendChild(pill);
+    });
+
+    const hand = state.hands[activeIdx] || [];
+    const hGrid = $("scoring-hand-grid");
+    hGrid.innerHTML = "";
+
+    if (alreadyDone) {
+      $("scoring-title").textContent = isFirstOut
+        ? `You Went Out First (-1 pt)!`
+        : `${state.players[activeIdx]}'s Score Locked`;
+      $("scoring-subtitle").textContent = "Waiting for everyone else to confirm their leftover cards...";
+      $("scoring-live-pts").textContent = `${state.lastRoundPts[activeIdx] > 0 ? "+" : ""}${state.lastRoundPts[activeIdx]} pts`;
+      $("btn-mark-all-matched").classList.add("hidden");
+      $("btn-clear-matched").classList.add("hidden");
+      $("btn-confirm-score").classList.add("hidden");
+      return;
     }
 
-    document.getElementById('deck-count').textContent = state.deck.length;
-    const topDiscard = state.discard[state.discard.length - 1];
-    document.getElementById('discard-pile-slot').innerHTML = topDiscard
-      ? renderCardHTML(topDiscard)
-      : '<div class="card" style="opacity:0.3"></div>';
+    $("btn-mark-all-matched").classList.remove("hidden");
+    $("btn-clear-matched").classList.remove("hidden");
+    $("btn-confirm-score").classList.remove("hidden");
+    $("scoring-title").textContent = `${state.players[activeIdx]} — Score Your Hand`;
+    $("scoring-subtitle").textContent = "Tap every card used in a valid book or run to dim it (0 pts). Only bright cards count.";
 
-    document.getElementById('turn-player-name').textContent = state.players[state.currentPlayer];
-    document.getElementById('turn-phase-text').textContent = state.hasDrawn
-      ? 'Select a card to discard or Go Out'
-      : 'Tap Draw Pile or Discard Pile to draw';
+    let leftover = 0;
+    hand.forEach((card, idx) => {
+      const isMatched = matchedIdxSet.has(idx);
+      if (!isMatched) leftover += cardPoints(card, state.wildRank);
+      const cEl = renderCardEl(card, state.wildRank, { matched: isMatched });
+      cEl.onclick = () => {
+        if (matchedIdxSet.has(idx)) matchedIdxSet.delete(idx);
+        else matchedIdxSet.add(idx);
+        renderScoringScreen();
+      };
+      hGrid.appendChild(cEl);
+    });
 
-    const hand = state.hands[state.currentPlayer];
-    document.getElementById('hand-grid').innerHTML = hand
-      .map(c => renderCardHTML(c, true, c.id === state.selectedCardId))
-      .join('');
-
-    document.getElementById('btn-discard').disabled = !state.hasDrawn || state.selectedCardId == null;
-    document.getElementById('btn-go-out').disabled = !state.hasDrawn || state.selectedCardId == null;
+    $("scoring-live-pts").textContent = `${leftover} pts`;
   }
 
   function render() {
-    ['setup-screen', 'curtain-screen', 'play-screen', 'summary-screen', 'gameover-screen'].forEach(id => {
-      document.getElementById(id).classList.add('hidden');
+    if (!state) {
+      showOnly("setup-screen");
+      $("btn-scores").classList.add("hidden");
+      return;
+    }
+    $("btn-scores").classList.remove("hidden");
+    const wLabel = RANK_LABEL[state.wildRank];
+    $("header-sub").textContent = `${mode === "online" ? `Room: ${roomCode} • ` : ""}Round ${state.round}/11 (${wLabel}s Wild) • First Out = -1`;
+
+    if (state.phase === "scoring") {
+      if (mode === "pass") {
+        const nextIdx = nextUnscoredIndex(0);
+        if (nextIdx === -1) {
+          finishRoundSummary();
+          return;
+        }
+        passScoringIdx = nextIdx;
+      }
+      renderScoringScreen();
+      return;
+    }
+
+    if (state.phase === "summary") {
+      showOnly("summary-screen");
+      const outName = state.firstOutIndex !== null ? state.players[state.firstOutIndex] : "Nobody";
+      $("summary-title").textContent = `Round ${state.round} Complete (${wLabel}s Wild)`;
+      $("summary-subtitle").textContent = `${outName} went out first (-1 pt)!`;
+      const tb = $("summary-tbody");
+      tb.innerHTML = "";
+      state.players.forEach((p, i) => {
+        const isOut = i === state.firstOutIndex;
+        const pts = state.lastRoundPts[i];
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${p} ${isOut ? '<span class="badge-out">OUT FIRST -1</span>' : ""}</td>
+          <td class="num ${pts < 0 ? 'score-neg' : ''}">${pts > 0 ? '+' + pts : pts}</td>
+          <td class="num"><strong>${state.totals[i]}</strong></td>
+        `;
+        tb.appendChild(tr);
+      });
+      $("btn-next-round").textContent = state.round >= 11 ? "See Final Standings" : `Start Round ${state.round + 1}`;
+      return;
+    }
+
+    if (state.phase === "gameover") {
+      showOnly("gameover-screen");
+      const ranked = state.players.map((p, i) => ({ name: p, score: state.totals[i] }))
+        .sort((a, b) => a.score - b.score);
+      $("winner-banner").textContent = `🏆 ${ranked[0].name} wins with ${ranked[0].score} pts!`;
+      const tb = $("gameover-tbody");
+      tb.innerHTML = "";
+      ranked.forEach((r, idx) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>#${idx + 1}</td><td>${r.name}</td><td class="num"><strong>${r.score}</strong></td>`;
+        tb.appendChild(tr);
+      });
+      return;
+    }
+
+    showOnly("play-screen");
+    const activePlayer = state.players[state.turnIndex];
+    const isMyTurn = mode === "pass" || myPlayerIndex === state.turnIndex;
+
+    const banner = $("last-turn-banner");
+    if (state.firstOutIndex !== null) {
+      banner.classList.remove("hidden");
+      banner.textContent = `🚨 ${state.players[state.firstOutIndex].toUpperCase()} WENT OUT (-1 PT)! • FINAL TURN: ${state.finalTurnsLeft} player${state.finalTurnsLeft === 1 ? "" : "s"} left`;
+    } else {
+      banner.classList.add("hidden");
+    }
+
+    const strip = $("turn-strip");
+    strip.innerHTML = "";
+    state.players.forEach((p, i) => {
+      const pill = document.createElement("div");
+      pill.className = "turn-pill" + (i === state.turnIndex ? " active" : "") + (i === state.firstOutIndex ? " went-out" : "");
+      pill.textContent = p + (i === state.firstOutIndex ? " (OUT -1)" : "");
+      strip.appendChild(pill);
     });
 
-    const btnScores = document.getElementById('btn-scores');
-    btnScores.classList.toggle('hidden', state.phase === 'setup');
+    $("deck-count").textContent = (state.deck || []).length;
+    const discardArr = state.discard || [];
+    const topDiscard = discardArr[discardArr.length - 1];
+    const dSlot = $("discard-pile-slot");
+    dSlot.innerHTML = "";
+    if (topDiscard) {
+      const cEl = renderCardEl(topDiscard, state.wildRank);
+      cEl.onclick = () => { if (isMyTurn && state.turnPhase === "draw") drawCard("discard"); };
+      dSlot.appendChild(cEl);
+    }
 
-    const wildLabel = RANKS.find(r => r.val === wildRank())?.label || wildRank();
-    document.getElementById('header-sub').textContent = state.phase === 'setup'
-      ? 'Pass & Play • Up to 7 Players • First Out = -1'
-      : `Round ${state.round}/11 • ${state.round + 2} Cards • ${wildLabel}s Wild`;
+    $("turn-player-name").textContent = mode === "online" && myPlayerIndex !== null ? state.players[myPlayerIndex] : activePlayer;
+    $("turn-phase-text").textContent = isMyTurn
+      ? (state.turnPhase === "draw" ? "— Tap Draw or Discard pile" : "— Select a card to discard or Go Out")
+      : `— Waiting for ${activePlayer}...`;
 
-    if (state.phase === 'setup') {
-      document.getElementById('setup-screen').classList.remove('hidden');
-    } else if (state.phase === 'curtain') {
-      document.getElementById('curtain-title').textContent = `Pass to ${state.players[state.currentPlayer]}`;
-      document.getElementById('curtain-msg').textContent = state.wentOutPlayer !== null
-        ? `${state.players[state.wentOutPlayer]} went out! This is your final turn.`
-        : 'Make sure nobody else is peeking at the screen before you reveal your hand.';
-      document.getElementById('curtain-screen').classList.remove('hidden');
-    } else if (state.phase === 'play') {
-      document.getElementById('play-screen').classList.remove('hidden');
-      renderPlay();
-    } else if (state.phase === 'summary') {
-      document.getElementById('summary-title').textContent = `Round ${state.round} Summary`;
-      document.getElementById('summary-subtitle').textContent =
-        `${state.players[state.wentOutPlayer]} went out first and scored -1 point!`;
-      document.getElementById('summary-tbody').innerHTML = state.players.map((p, i) => `
-        <tr>
-          <td>${p}${i === state.wentOutPlayer ? '<span class="badge-out">FIRST OUT</span>' : ''}</td>
-          <td class="num ${state.roundScores[i] < 0 ? 'score-neg' : ''}">${state.roundScores[i]}</td>
-          <td class="num ${state.scores[i] < 0 ? 'score-neg' : ''}">${state.scores[i]}</td>
-        </tr>
-      `).join('');
-      document.getElementById('btn-next-round').textContent =
-        state.round >= 11 ? 'View Final Winner' : `Start Round ${state.round + 1}`;
-      document.getElementById('summary-screen').classList.remove('hidden');
-    } else if (state.phase === 'gameover') {
-      const ranked = state.players.map((p, i) => ({ name: p, score: state.scores[i] }))
-        .sort((a, b) => a.score - b.score);
-      document.getElementById('winner-banner').innerHTML =
-        `Winner: <strong style="color: var(--accent);">${ranked[0].name}</strong> (${ranked[0].score} pts)`;
-      document.getElementById('gameover-tbody').innerHTML = ranked.map((r, i) => `
-        <tr>
-          <td>#${i + 1}</td>
-          <td>${r.name}</td>
-          <td class="num ${r.score < 0 ? 'score-neg' : ''}">${r.score}</td>
-        </tr>
-      `).join('');
-      document.getElementById('gameover-screen').classList.remove('hidden');
+    const viewIdx = mode === "online" && myPlayerIndex !== null ? myPlayerIndex : state.turnIndex;
+    const hand = (state.hands && state.hands[viewIdx]) || [];
+    const hGrid = $("hand-grid");
+    hGrid.innerHTML = "";
+    hand.forEach((card, idx) => {
+      const cEl = renderCardEl(card, state.wildRank, { selected: selectedCardIdx === idx });
+      cEl.onclick = () => {
+        selectedCardIdx = selectedCardIdx === idx ? null : idx;
+        render();
+      };
+      hGrid.appendChild(cEl);
+    });
+
+    const canAct = isMyTurn && state.turnPhase === "discard";
+    $("btn-discard").disabled = !canAct || selectedCardIdx === null;
+    $("btn-move-left").disabled = selectedCardIdx === null || selectedCardIdx <= 0;
+    $("btn-move-right").disabled = selectedCardIdx === null || selectedCardIdx >= hand.length - 1;
+    $("btn-go-out").disabled = !canAct || state.firstOutIndex !== null;
+    $("btn-go-out").textContent = state.firstOutIndex !== null ? "Someone Already Out" : "Go Out (-1 pt)";
+  }
+
+  function drawCard(source) {
+    if (!state || state.turnPhase !== "draw") return;
+    const card = source === "discard" ? state.discard.pop() : state.deck.pop();
+    if (!card) return;
+    state.hands[state.turnIndex].push(card);
+    state.turnPhase = "discard";
+    selectedCardIdx = null;
+    saveState();
+  }
+
+  function beginScoringPhase() {
+    state.phase = "scoring";
+    state.scoredFlags = state.players.map((_, i) => i === state.firstOutIndex);
+    state.lastRoundPts = state.players.map((_, i) => i === state.firstOutIndex ? -1 : 0);
+    matchedIdxSet = new Set();
+    saveState();
+  }
+
+  function finishRoundSummary() {
+    state.totals = state.totals.map((t, i) => t + state.lastRoundPts[i]);
+    state.phase = "summary";
+    saveState();
+  }
+
+  function endTurn(wentOutNow) {
+    const pIdx = state.turnIndex;
+    if (wentOutNow) {
+      state.firstOutIndex = pIdx;
+      state.finalTurnsLeft = state.players.length - 1;
+      state.lastToastId = Date.now();
+      state.lastToastMsg = `🎉 ${state.players[pIdx]} WENT OUT (-1 PT)!`;
+      playChime();
+      showToast(state.lastToastMsg);
+    } else if (state.firstOutIndex !== null) {
+      state.finalTurnsLeft -= 1;
+      if (state.finalTurnsLeft <= 0) {
+        beginScoringPhase();
+        return;
+      }
+    }
+    state.turnIndex = (state.turnIndex + 1) % state.players.length;
+    state.turnPhase = "draw";
+    selectedCardIdx = null;
+
+    if (mode === "pass") {
+      saveState();
+      $("curtain-title").textContent = `Pass to ${state.players[state.turnIndex]}`;
+      showOnly("curtain-screen");
+    } else {
+      saveState();
     }
   }
 
-  loadState();
+  function moveSelectedCard(dir) {
+    if (selectedCardIdx === null) return;
+    const idx = mode === "online" && myPlayerIndex !== null ? myPlayerIndex : state.turnIndex;
+    const hand = state.hands[idx];
+    const target = selectedCardIdx + dir;
+    if (target < 0 || target >= hand.length) return;
+    [hand[selectedCardIdx], hand[target]] = [hand[target], hand[selectedCardIdx]];
+    selectedCardIdx = target;
+    render();
+  }
+
+  // Event wiring
+  $("draw-pile").onclick = () => {
+    const isMyTurn = mode === "pass" || myPlayerIndex === state?.turnIndex;
+    if (isMyTurn && state?.turnPhase === "draw") drawCard("deck");
+  };
+
+  $("btn-move-left").onclick = () => moveSelectedCard(-1);
+  $("btn-move-right").onclick = () => moveSelectedCard(1);
+
+  $("btn-discard").onclick = () => {
+    if (selectedCardIdx === null) return;
+    const [removed] = state.hands[state.turnIndex].splice(selectedCardIdx, 1);
+    state.discard.push(removed);
+    endTurn(false);
+  };
+
+  $("btn-go-out").onclick = () => {
+    if (!confirm("Confirm going out first for -1 point? Everyone else gets 1 final turn.")) return;
+    if (selectedCardIdx !== null) {
+      const [removed] = state.hands[state.turnIndex].splice(selectedCardIdx, 1);
+      state.discard.push(removed);
+    }
+    endTurn(true);
+  };
+
+  $("btn-mark-all-matched").onclick = () => {
+    const activeIdx = mode === "online" && myPlayerIndex !== null ? myPlayerIndex : passScoringIdx;
+    matchedIdxSet = new Set((state.hands[activeIdx] || []).map((_, i) => i));
+    renderScoringScreen();
+  };
+
+  $("btn-clear-matched").onclick = () => {
+    matchedIdxSet = new Set();
+    renderScoringScreen();
+  };
+
+  $("btn-confirm-score").onclick = () => {
+    const activeIdx = mode === "online" && myPlayerIndex !== null ? myPlayerIndex : passScoringIdx;
+    const hand = state.hands[activeIdx] || [];
+    const leftover = hand.reduce((sum, c, idx) => matchedIdxSet.has(idx) ? sum : sum + cardPoints(c, state.wildRank), 0);
+    state.lastRoundPts[activeIdx] = leftover;
+    state.scoredFlags[activeIdx] = true;
+    matchedIdxSet = new Set();
+
+    const allDone = state.scoredFlags.every(Boolean);
+    if (allDone) {
+      finishRoundSummary();
+    } else {
+      saveState();
+    }
+  };
+
+  $("btn-sort-rank").onclick = () => {
+    const idx = mode === "online" && myPlayerIndex !== null ? myPlayerIndex : state.turnIndex;
+    state.hands[idx].sort((a, b) => a.rank - b.rank);
+    selectedCardIdx = null;
+    render();
+  };
+
+  $("btn-sort-suit").onclick = () => {
+    const idx = mode === "online" && myPlayerIndex !== null ? myPlayerIndex : state.turnIndex;
+    state.hands[idx].sort((a, b) => a.suit.localeCompare(b.suit) || a.rank - b.rank);
+    selectedCardIdx = null;
+    render();
+  };
+
+  $("curtain-btn").onclick = () => render();
+
+  $("btn-next-round").onclick = () => {
+    if (state.round >= 11) {
+      state.phase = "gameover";
+      saveState();
+    } else {
+      state = newRoundState(state.players, state.round + 1, state.totals);
+      saveState();
+    }
+  };
+
+  $("btn-add-player").onclick = () => {
+    if (setupNames.length < 7) {
+      setupNames.push(`Player ${setupNames.length + 1}`);
+      renderSetupInputs();
+    }
+  };
+
+  $("btn-start-game").onclick = () => {
+    const names = setupNames.map((n, i) => n.trim() || `Player ${i + 1}`);
+    state = newRoundState(names, 1);
+    if (mode === "online") {
+      if (!db) {
+        alert("Cannot start Online Room: " + (fbError || "Firebase not connected."));
+        return;
+      }
+      if (!roomCode) roomCode = Math.random().toString(36).substring(2, 6).toUpperCase();
+      myPlayerIndex = 0;
+      attachRoomListener(roomCode);
+    }
+    saveState();
+  };
+
+  $("mode-pass").onclick = () => {
+    mode = "pass";
+    $("mode-pass").classList.add("active");
+    $("mode-online").classList.remove("active");
+    $("online-controls").classList.add("hidden");
+  };
+
+  $("mode-online").onclick = () => {
+    mode = "online";
+    $("mode-online").classList.add("active");
+    $("mode-pass").classList.remove("active");
+    $("online-controls").classList.remove("hidden");
+    if (fbError) {
+      $("room-status").textContent = "⚠️ " + fbError;
+    }
+  };
+
+  function attachRoomListener(code) {
+    if (!db) return;
+    if (activeRoomRef) activeRoomRef.off();
+    activeRoomRef = db.ref(`rooms/five-crowns/${code}`);
+    let lastSeenToast = 0;
+    activeRoomRef.on("value", (snap) => {
+      const val = snap.val();
+      if (!val) return;
+      state = val;
+      if (state.lastToastId && state.lastToastId !== lastSeenToast) {
+        lastSeenToast = state.lastToastId;
+        playChime();
+        showToast(state.lastToastMsg);
+      }
+      render();
+    }, (err) => {
+      $("room-status").textContent = "Firebase read error: " + err.message;
+    });
+  }
+
+  $("btn-create-room").onclick = () => {
+    if (!db) {
+      $("room-status").textContent = "⚠️ " + (fbError || "Firebase not connected.");
+      return;
+    }
+    roomCode = Math.random().toString(36).substring(2, 6).toUpperCase();
+    $("room-status").textContent = `Room Code: ${roomCode} — share this with family, then tap Deal Round 1!`;
+    myPlayerIndex = 0;
+  };
+
+  $("btn-join-room").onclick = () => {
+    if (!db) {
+      $("room-status").textContent = "⚠️ " + (fbError || "Firebase not connected.");
+      return;
+    }
+    const code = $("join-code-input").value.trim().toUpperCase();
+    if (!code) return;
+    roomCode = code;
+    const pick = prompt("Enter your player number (1-7) to claim your seat:", "2");
+    myPlayerIndex = Math.max(0, (parseInt(pick, 10) || 1) - 1);
+    $("room-status").textContent = `Joined room ${roomCode} as Player #${myPlayerIndex + 1}`;
+    attachRoomListener(roomCode);
+  };
+
+  $("btn-scores").onclick = () => {
+    const tb = $("modal-scores-tbody");
+    tb.innerHTML = "";
+    state.players.forEach((p, i) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${p}${i === state.firstOutIndex ? ' <span class="badge-out">OUT -1</span>' : ''}</td><td class="num"><strong>${state.totals[i]}</strong></td>`;
+      tb.appendChild(tr);
+    });
+    $("score-modal").classList.remove("hidden");
+  };
+  $("btn-close-scores").onclick = () => $("score-modal").classList.add("hidden");
+  $("btn-sound").onclick = () => {
+    soundOn = !soundOn;
+    $("btn-sound").textContent = `Sound: ${soundOn ? "On" : "Off"}`;
+  };
+  $("btn-reset").onclick = () => {
+    if (confirm("Start a brand new game?")) {
+      state = null;
+      localStorage.removeItem("fiveCrownsState");
+      render();
+    }
+  };
+  $("btn-play-again").onclick = () => { state = null; render(); };
+
+  renderSetupInputs();
+  const saved = localStorage.getItem("fiveCrownsState");
+  if (saved) {
+    try { state = JSON.parse(saved); render(); } catch {}
+  }
 </script>
 </body>
 </html>

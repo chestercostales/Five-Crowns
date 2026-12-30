@@ -68,6 +68,7 @@
     button.primary:hover { background: var(--accent-hover); }
     button.success { background: var(--success); color: #0f172a; }
     button.danger { background: var(--danger); color: white; }
+    button.small { padding: 5px 9px; font-size: 0.78rem; border-radius: 8px; }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
 
     main {
@@ -145,7 +146,6 @@
       outline: none;
     }
     .player-row button { padding: 4px 8px; font-size: 0.8rem; background: none; color: var(--text-muted); }
-
     #curtain-screen {
       flex: 1;
       display: flex;
@@ -223,6 +223,14 @@
       transition: transform 0.12s, box-shadow 0.12s, opacity 0.15s;
       border: 2px solid transparent;
     }
+    .card.mini {
+      width: 52px;
+      height: 76px;
+      padding: 4px 5px;
+      cursor: default;
+    }
+    .card.mini .card-corner { font-size: 0.72rem; }
+    .card.mini .card-center { font-size: 1.15rem; }
     .card.back {
       background: linear-gradient(135deg, #1d4ed8, #1e3a8a);
       border: 2px solid #93c5fd;
@@ -250,9 +258,9 @@
       transform: translate(-50%, -50%);
       background: var(--success);
       color: #0f172a;
-      font-size: 0.6rem;
+      font-size: 0.56rem;
       font-weight: 900;
-      padding: 2px 5px;
+      padding: 2px 4px;
       border-radius: 4px;
       white-space: nowrap;
     }
@@ -261,20 +269,12 @@
       top: 50%;
       left: 50%;
       transform: translate(-50%, -50%);
-      font-size: 0.62rem;
+      font-size: 0.6rem;
       background: #eab308;
       color: #0f172a;
       padding: 1px 4px;
       border-radius: 4px;
       font-weight: 900;
-    }
-    .pts-tag {
-      position: absolute;
-      bottom: 4px;
-      right: 5px;
-      font-size: 0.6rem;
-      color: #64748b;
-      font-weight: 700;
     }
 
     .suit-stars { color: #ca8a04; }
@@ -295,6 +295,32 @@
       gap: 8px;
       min-height: 112px;
       padding: 12px 4px 4px;
+    }
+
+    .reveal-section {
+      margin-top: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .reveal-card {
+      background: var(--bg);
+      border: 1px solid var(--surface-light);
+      border-radius: 12px;
+      padding: 12px;
+    }
+    .reveal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .reveal-hand {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
     }
 
     .controls-bar {
@@ -471,7 +497,7 @@
   <section id="scoring-screen" class="panel hidden">
     <h2 id="scoring-title" style="color: var(--accent);">Score Your Hand</h2>
     <p id="scoring-subtitle" style="color: var(--text-muted); margin-top: 4px; font-size: 0.9rem;">
-      Tap every card that is part of a valid <strong>book or run</strong> to exclude it (0 pts). Only bright, unselected cards count toward your score.
+      Tap every card that is part of a valid <strong>book or run</strong> to dim it (0 pts). Only bright, unselected cards count toward your score.
     </p>
 
     <div id="scoring-status-pills" class="turn-strip" style="margin-top: 12px;"></div>
@@ -490,7 +516,7 @@
     </div>
   </section>
 
-  <!-- ROUND SUMMARY -->
+  <!-- ROUND SUMMARY & ALL HANDS REVEAL -->
   <section id="summary-screen" class="panel hidden">
     <h2 id="summary-title" style="color: var(--accent);">Round Complete</h2>
     <p id="summary-subtitle" style="color: var(--text-muted); margin: 4px 0 12px; font-size: 0.9rem;"></p>
@@ -504,7 +530,17 @@
       </thead>
       <tbody id="summary-tbody"></tbody>
     </table>
-    <div style="margin-top: 16px; display: flex; justify-content: flex-end;">
+
+    <div class="reveal-section">
+      <h3 style="color: var(--accent); font-size: 1rem;">All Hands Revealed (Audit Mode)</h3>
+      <p style="color: var(--text-muted); font-size: 0.82rem; margin-top: -6px;">
+        Dimmed cards were marked as valid books/runs. Use <strong>Penalize</strong> to adjust a player's round score, or <strong>Redo This Round</strong> to re-deal.
+      </p>
+      <div id="reveal-list" style="display: flex; flex-direction: column; gap: 10px;"></div>
+    </div>
+
+    <div style="margin-top: 18px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+      <button id="btn-redo-round" class="danger">Redo This Round</button>
       <button id="btn-next-round" class="primary">Next Round</button>
     </div>
   </section>
@@ -681,8 +717,10 @@
       wildRank,
       players,
       totals: existingTotals || players.map(() => 0),
+      prevTotals: existingTotals ? [...existingTotals] : players.map(() => 0),
       lastRoundPts: players.map(() => 0),
       scoredFlags: players.map(() => false),
+      laidDownMap: players.map(() => []),
       deck,
       discard,
       hands,
@@ -710,15 +748,13 @@
     const el = document.createElement("div");
     const isWild = card.suit === "joker" || card.rank === wildRank;
     const sObj = SUITS.find(s => s.key === card.suit) || { symbol: "★", cls: "suit-joker" };
-    el.className = `card ${isWild ? "wild" : ""} ${opts.selected ? "selected" : ""} ${opts.matched ? "matched" : ""}`;
+    el.className = `card ${opts.mini ? "mini" : ""} ${isWild ? "wild" : ""} ${opts.selected ? "selected" : ""} ${opts.matched ? "matched" : ""}`;
     const rTxt = RANK_LABEL[card.rank];
-    const pts = cardPoints(card, wildRank);
 
     el.innerHTML = `
       <div class="card-corner ${sObj.cls}">${card.suit === "joker" ? "🃏" : rTxt} ${card.suit === "joker" ? "" : sObj.symbol}</div>
       <div class="card-center ${sObj.cls}">${card.suit === "joker" ? "JOKER" : sObj.symbol}</div>
       ${opts.matched ? `<div class="matched-tag">LAID DOWN</div>` : (isWild ? `<div class="wild-badge">WILD</div>` : "")}
-      <div class="pts-tag">${opts.matched ? "0pt" : pts + "pt"}</div>
       <div class="card-corner bottom ${sObj.cls}">${card.suit === "joker" ? "🃏" : rTxt}</div>
     `;
     return el;
@@ -790,6 +826,75 @@
 
     $("scoring-live-pts").textContent = `${leftover} pts`;
   }
+function renderSummaryReveal() {
+    const list = $("reveal-list");
+    list.innerHTML = "";
+    const laidMap = state.laidDownMap || [];
+
+    state.players.forEach((p, i) => {
+      const cardBox = document.createElement("div");
+      cardBox.className = "reveal-card";
+
+      const isOut = i === state.firstOutIndex;
+      const pts = state.lastRoundPts[i];
+      const header = document.createElement("div");
+      header.className = "reveal-header";
+      header.innerHTML = `
+        <div>
+          <strong>${p}</strong>
+          ${isOut ? '<span class="badge-out">OUT FIRST</span>' : ""}
+          <span style="color:var(--text-muted); font-size:0.85rem; margin-left:6px;">
+            (${pts > 0 ? "+" + pts : pts} pts)
+          </span>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button class="small danger" data-penalize="${i}">Penalize / Adjust</button>
+          <button class="small" data-rescore="${i}">Re-score</button>
+        </div>
+      `;
+
+      const handRow = document.createElement("div");
+      handRow.className = "reveal-hand";
+      const laidIdxArr = laidMap[i] || [];
+      (state.hands[i] || []).forEach((c, idx) => {
+        const isMatched = laidIdxArr.includes(idx);
+        handRow.appendChild(renderCardEl(c, state.wildRank, { matched: isMatched, mini: true }));
+      });
+
+      cardBox.appendChild(header);
+      cardBox.appendChild(handRow);
+      list.appendChild(cardBox);
+    });
+
+    list.querySelectorAll("[data-penalize]").forEach(btn => {
+      btn.onclick = () => {
+        const i = parseInt(btn.getAttribute("data-penalize"), 10);
+        const current = state.lastRoundPts[i];
+        const raw = prompt(`Enter new Round ${state.round} score for ${state.players[i]} (currently ${current}):`, String(current));
+        if (raw === null) return;
+        const parsed = parseInt(raw, 10);
+        if (isNaN(parsed)) return;
+        state.totals[i] = state.totals[i] - current + parsed;
+        state.lastRoundPts[i] = parsed;
+        saveState();
+      };
+    });
+
+    list.querySelectorAll("[data-rescore]").forEach(btn => {
+      btn.onclick = () => {
+        const i = parseInt(btn.getAttribute("data-rescore"), 10);
+        state.totals[i] = state.totals[i] - state.lastRoundPts[i];
+        state.lastRoundPts[i] = 0;
+        state.scoredFlags[i] = false;
+        if (!state.laidDownMap) state.laidDownMap = state.players.map(() => []);
+        state.laidDownMap[i] = [];
+        state.phase = "scoring";
+        matchedIdxSet = new Set();
+        passScoringIdx = i;
+        saveState();
+      };
+    });
+  }
 
   function render() {
     if (!state) {
@@ -832,6 +937,7 @@
         `;
         tb.appendChild(tr);
       });
+      renderSummaryReveal();
       $("btn-next-round").textContent = state.round >= 11 ? "See Final Standings" : `Start Round ${state.round + 1}`;
       return;
     }
@@ -927,6 +1033,7 @@
     state.phase = "scoring";
     state.scoredFlags = state.players.map((_, i) => i === state.firstOutIndex);
     state.lastRoundPts = state.players.map((_, i) => i === state.firstOutIndex ? -1 : 0);
+    state.laidDownMap = state.players.map((p, i) => i === state.firstOutIndex ? (state.hands[i] || []).map((_, idx) => idx) : []);
     matchedIdxSet = new Set();
     saveState();
   }
@@ -1026,6 +1133,8 @@
     const leftover = hand.reduce((sum, c, idx) => matchedIdxSet.has(idx) ? sum : sum + cardPoints(c, state.wildRank), 0);
     state.lastRoundPts[activeIdx] = leftover;
     state.scoredFlags[activeIdx] = true;
+    if (!state.laidDownMap) state.laidDownMap = state.players.map(() => []);
+    state.laidDownMap[activeIdx] = Array.from(matchedIdxSet);
     matchedIdxSet = new Set();
 
     const allDone = state.scoredFlags.every(Boolean);
@@ -1051,6 +1160,13 @@
   };
 
   $("curtain-btn").onclick = () => render();
+
+  $("btn-redo-round").onclick = () => {
+    if (!confirm(`Re-deal Round ${state.round} (${RANK_LABEL[state.wildRank]}s Wild) and discard this round's scores?`)) return;
+    const baseTotals = state.prevTotals || state.players.map(() => 0);
+    state = newRoundState(state.players, state.round, baseTotals);
+    saveState();
+  };
 
   $("btn-next-round").onclick = () => {
     if (state.round >= 11) {

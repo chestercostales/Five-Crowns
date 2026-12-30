@@ -644,7 +644,7 @@
     return deck;
   }
 
-function renderSetupInputs() {
+  function renderSetupInputs() {
     const box = $("player-inputs");
     box.innerHTML = "";
     setupNames.forEach((name, idx) => {
@@ -740,7 +740,7 @@ function renderSetupInputs() {
 
   function renderScoringScreen() {
     showOnly("scoring-screen");
-    const activeIdx = mode === "online" && myPlayerIndex !== null ? myPlayerIndex : passScoringIdx;
+    const activeIdx = mode === "online" && myPlayerIndex != null ? myPlayerIndex : passScoringIdx;
     const alreadyDone = state.scoredFlags[activeIdx];
     const isFirstOut = activeIdx === state.firstOutIndex;
 
@@ -817,7 +817,7 @@ function renderSetupInputs() {
 
     if (state.phase === "summary") {
       showOnly("summary-screen");
-      const outName = state.firstOutIndex !== null ? state.players[state.firstOutIndex] : "Nobody";
+      const outName = state.firstOutIndex != null ? state.players[state.firstOutIndex] : "Nobody";
       $("summary-title").textContent = `Round ${state.round} Complete (${wLabel}s Wild)`;
       $("summary-subtitle").textContent = `${outName} went out first (-1 pt)!`;
       const tb = $("summary-tbody");
@@ -857,7 +857,7 @@ function renderSetupInputs() {
     const isMyTurn = mode === "pass" || myPlayerIndex === state.turnIndex;
 
     const banner = $("last-turn-banner");
-    if (state.firstOutIndex !== null) {
+    if (state.firstOutIndex != null) {
       banner.classList.remove("hidden");
       banner.textContent = `🚨 ${state.players[state.firstOutIndex].toUpperCase()} WENT OUT (-1 PT)! • FINAL TURN: ${state.finalTurnsLeft} player${state.finalTurnsLeft === 1 ? "" : "s"} left`;
     } else {
@@ -884,12 +884,12 @@ function renderSetupInputs() {
       dSlot.appendChild(cEl);
     }
 
-    $("turn-player-name").textContent = mode === "online" && myPlayerIndex !== null ? state.players[myPlayerIndex] : activePlayer;
+    $("turn-player-name").textContent = mode === "online" && myPlayerIndex != null ? state.players[myPlayerIndex] : activePlayer;
     $("turn-phase-text").textContent = isMyTurn
       ? (state.turnPhase === "draw" ? "— Tap Draw or Discard pile" : "— Select a card to discard or Go Out")
       : `— Waiting for ${activePlayer}...`;
 
-    const viewIdx = mode === "online" && myPlayerIndex !== null ? myPlayerIndex : state.turnIndex;
+    const viewIdx = mode === "online" && myPlayerIndex != null ? myPlayerIndex : state.turnIndex;
     const hand = (state.hands && state.hands[viewIdx]) || [];
     const hGrid = $("hand-grid");
     hGrid.innerHTML = "";
@@ -906,8 +906,8 @@ function renderSetupInputs() {
     $("btn-discard").disabled = !canAct || selectedCardIdx === null;
     $("btn-move-left").disabled = selectedCardIdx === null || selectedCardIdx <= 0;
     $("btn-move-right").disabled = selectedCardIdx === null || selectedCardIdx >= hand.length - 1;
-    $("btn-go-out").disabled = !canAct || state.firstOutIndex !== null;
-    $("btn-go-out").textContent = state.firstOutIndex !== null ? "Someone Already Out" : "Go Out (-1 pt)";
+    $("btn-go-out").disabled = !canAct || state.firstOutIndex != null;
+    $("btn-go-out").textContent = state.firstOutIndex != null ? "Someone Already Out" : "Go Out (-1 pt)";
   }
 
   function drawCard(source) {
@@ -943,7 +943,7 @@ function renderSetupInputs() {
       state.lastToastMsg = `🎉 ${state.players[pIdx]} WENT OUT (-1 PT)!`;
       playChime();
       showToast(state.lastToastMsg);
-    } else if (state.firstOutIndex !== null) {
+    } else if (state.firstOutIndex != null) {
       state.finalTurnsLeft -= 1;
       if (state.finalTurnsLeft <= 0) {
         beginScoringPhase();
@@ -965,7 +965,7 @@ function renderSetupInputs() {
 
   function moveSelectedCard(dir) {
     if (selectedCardIdx === null) return;
-    const idx = mode === "online" && myPlayerIndex !== null ? myPlayerIndex : state.turnIndex;
+    const idx = mode === "online" && myPlayerIndex != null ? myPlayerIndex : state.turnIndex;
     const hand = state.hands[idx];
     const target = selectedCardIdx + dir;
     if (target < 0 || target >= hand.length) return;
@@ -1000,7 +1000,7 @@ function renderSetupInputs() {
   };
 
   $("btn-mark-all-matched").onclick = () => {
-    const activeIdx = mode === "online" && myPlayerIndex !== null ? myPlayerIndex : passScoringIdx;
+    const activeIdx = mode === "online" && myPlayerIndex != null ? myPlayerIndex : passScoringIdx;
     matchedIdxSet = new Set((state.hands[activeIdx] || []).map((_, i) => i));
     renderScoringScreen();
   };
@@ -1011,7 +1011,7 @@ function renderSetupInputs() {
   };
 
   $("btn-confirm-score").onclick = () => {
-    const activeIdx = mode === "online" && myPlayerIndex !== null ? myPlayerIndex : passScoringIdx;
+    const activeIdx = mode === "online" && myPlayerIndex != null ? myPlayerIndex : passScoringIdx;
     const hand = state.hands[activeIdx] || [];
     const leftover = hand.reduce((sum, c, idx) => matchedIdxSet.has(idx) ? sum : sum + cardPoints(c, state.wildRank), 0);
     state.lastRoundPts[activeIdx] = leftover;
@@ -1027,14 +1027,14 @@ function renderSetupInputs() {
   };
 
   $("btn-sort-rank").onclick = () => {
-    const idx = mode === "online" && myPlayerIndex !== null ? myPlayerIndex : state.turnIndex;
+    const idx = mode === "online" && myPlayerIndex != null ? myPlayerIndex : state.turnIndex;
     state.hands[idx].sort((a, b) => a.rank - b.rank);
     selectedCardIdx = null;
     render();
   };
 
   $("btn-sort-suit").onclick = () => {
-    const idx = mode === "online" && myPlayerIndex !== null ? myPlayerIndex : state.turnIndex;
+    const idx = mode === "online" && myPlayerIndex != null ? myPlayerIndex : state.turnIndex;
     state.hands[idx].sort((a, b) => a.suit.localeCompare(b.suit) || a.rank - b.rank);
     selectedCardIdx = null;
     render();

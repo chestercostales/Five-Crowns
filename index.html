@@ -547,7 +547,6 @@
     </div>
   </div>
 </div>
-
 <script>
   const firebaseConfig = {
     apiKey: "AIzaSyB31pvnNmsUKSh7VRo-Q2yZ714kOykIbdo",
@@ -912,8 +911,12 @@
 
   function drawCard(source) {
     if (!state || state.turnPhase !== "draw") return;
+    state.turnPhase = "saving";
     const card = source === "discard" ? state.discard.pop() : state.deck.pop();
-    if (!card) return;
+    if (!card) {
+      state.turnPhase = "draw";
+      return;
+    }
     state.hands[state.turnIndex].push(card);
     state.turnPhase = "discard";
     selectedCardIdx = null;
@@ -984,14 +987,21 @@
   $("btn-move-right").onclick = () => moveSelectedCard(1);
 
   $("btn-discard").onclick = () => {
-    if (selectedCardIdx === null) return;
+    if (selectedCardIdx === null || state.turnPhase !== "discard") return;
+    $("btn-discard").disabled = true;
+    $("btn-go-out").disabled = true;
+    state.turnPhase = "saving";
     const [removed] = state.hands[state.turnIndex].splice(selectedCardIdx, 1);
     state.discard.push(removed);
     endTurn(false);
   };
 
   $("btn-go-out").onclick = () => {
+    if (state.turnPhase !== "discard" || state.firstOutIndex != null) return;
     if (!confirm("Confirm going out first for -1 point? Everyone else gets 1 final turn.")) return;
+    $("btn-discard").disabled = true;
+    $("btn-go-out").disabled = true;
+    state.turnPhase = "saving";
     if (selectedCardIdx !== null) {
       const [removed] = state.hands[state.turnIndex].splice(selectedCardIdx, 1);
       state.discard.push(removed);

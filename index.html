@@ -7,10 +7,10 @@
   <!-- Standard Firebase SDKs (won't block page scripts if offline) -->
   <script src="https://www.gstatic.com/firebasejs/11.0.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/11.0.2/firebase-database-compat.js"></script>
- <!-- Icons for browsers, iPhone/iPad, and Pixel -->
-<link rel="icon" type="image/jpeg" href="5Crowns.jpeg">
-<link rel="shortcut icon" type="image/jpeg" href="5Crowns.jepg">
-<link rel="apple-touch-icon" href="5Crowns.jpeg">
+  <!-- Icons for browsers, iPhone/iPad, and Pixel -->
+  <link rel="icon" type="image/jpeg" href="5Crowns.jpeg">
+  <link rel="shortcut icon" type="image/jpeg" href="5Crowns.jpeg">
+  <link rel="apple-touch-icon" href="5Crowns.jpeg">
   <style>
     :root {
       --bg: #0f172a;
@@ -150,6 +150,7 @@
       outline: none;
     }
     .player-row button { padding: 4px 8px; font-size: 0.8rem; background: none; color: var(--text-muted); }
+
     #curtain-screen {
       flex: 1;
       display: flex;
@@ -250,21 +251,23 @@
     }
     .card.wild { background: #fef9c3; border-color: #eab308; }
     .card.matched {
-      opacity: 0.38;
-      transform: scale(0.95);
-      border-color: var(--success);
-      filter: grayscale(40%);
+      opacity: 1;
+      border: 2px solid var(--success);
+      background: #ecfdf5;
+    }
+    .card.unmatched-audit {
+      border: 2px solid var(--danger);
+      box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.25);
     }
     .matched-tag {
       position: absolute;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
+      top: 3px;
+      right: 3px;
       background: var(--success);
       color: #0f172a;
-      font-size: 0.56rem;
+      font-size: 0.5rem;
       font-weight: 900;
-      padding: 2px 4px;
+      padding: 1px 4px;
       border-radius: 4px;
       white-space: nowrap;
     }
@@ -501,10 +504,15 @@
   <section id="scoring-screen" class="panel hidden">
     <h2 id="scoring-title" style="color: var(--accent);">Score Your Hand</h2>
     <p id="scoring-subtitle" style="color: var(--text-muted); margin-top: 4px; font-size: 0.9rem;">
-      Tap every card that is part of a valid <strong>book or run</strong> to dim it (0 pts). Only bright, unselected cards count toward your score.
+      Toggle between marking valid books/runs (0 pts) and reordering your cards so others can clearly see your sets in the round reveal.
     </p>
 
     <div id="scoring-status-pills" class="turn-strip" style="margin-top: 12px;"></div>
+
+    <div class="mode-bar" style="max-width: 340px; margin: 12px auto 0;">
+      <button id="btn-score-mode-mark" class="active">Mark Laid Down</button>
+      <button id="btn-score-mode-move">Reorder Cards</button>
+    </div>
 
     <div class="score-counter">
       <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; font-weight: 700;">Leftover Score</div>
@@ -514,6 +522,8 @@
     <div id="scoring-hand-grid" class="hand-grid"></div>
 
     <div class="controls-bar">
+      <button id="btn-score-move-left" class="hidden" disabled>◀ Move</button>
+      <button id="btn-score-move-right" class="hidden" disabled>Move ▶</button>
       <button id="btn-mark-all-matched">All Laid Down (0 pts)</button>
       <button id="btn-clear-matched">Reset Taps</button>
       <button id="btn-confirm-score" class="success">Confirm My Score</button>
@@ -538,7 +548,7 @@
     <div class="reveal-section">
       <h3 style="color: var(--accent); font-size: 1rem;">All Hands Revealed (Audit Mode)</h3>
       <p style="color: var(--text-muted); font-size: 0.82rem; margin-top: -6px;">
-        Dimmed cards were marked as valid books/runs. Use <strong>Penalize</strong> to adjust a player's round score, or <strong>Redo This Round</strong> to re-deal.
+        Green-bordered cards (✓) were marked as valid books/runs. Red-bordered cards counted for points. Use <strong>Penalize</strong> to adjust a player's round score, or <strong>Redo This Round</strong> to re-deal.
       </p>
       <div id="reveal-list" style="display: flex; flex-direction: column; gap: 10px;"></div>
     </div>
@@ -587,6 +597,7 @@
     </div>
   </div>
 </div>
+
 <script>
   const firebaseConfig = {
     apiKey: "AIzaSyB31pvnNmsUKSh7VRo-Q2yZ714kOykIbdo",
@@ -630,6 +641,8 @@
   let activeRoomRef = null;
   let setupNames = [...DEFAULT_NAMES];
   let matchedIdxSet = new Set();
+  let scoringMode = "mark"; // "mark" or "move"
+  let scoreSelectedIdx = null;
   let passScoringIdx = 0;
   let state = null;
 
@@ -752,13 +765,13 @@
     const el = document.createElement("div");
     const isWild = card.suit === "joker" || card.rank === wildRank;
     const sObj = SUITS.find(s => s.key === card.suit) || { symbol: "★", cls: "suit-joker" };
-    el.className = `card ${opts.mini ? "mini" : ""} ${isWild ? "wild" : ""} ${opts.selected ? "selected" : ""} ${opts.matched ? "matched" : ""}`;
+    el.className = `card ${opts.mini ? "mini" : ""} ${isWild ? "wild" : ""} ${opts.selected ? "selected" : ""} ${opts.matched ? "matched" : ""} ${opts.unmatchedAudit ? "unmatched-audit" : ""}`;
     const rTxt = RANK_LABEL[card.rank];
 
     el.innerHTML = `
       <div class="card-corner ${sObj.cls}">${card.suit === "joker" ? "🃏" : rTxt} ${card.suit === "joker" ? "" : sObj.symbol}</div>
       <div class="card-center ${sObj.cls}">${card.suit === "joker" ? "JOKER" : sObj.symbol}</div>
-      ${opts.matched ? `<div class="matched-tag">LAID DOWN</div>` : (isWild ? `<div class="wild-badge">WILD</div>` : "")}
+      ${opts.matched ? `<div class="matched-tag">✓</div>` : (isWild ? `<div class="wild-badge">WILD</div>` : "")}
       <div class="card-corner bottom ${sObj.cls}">${card.suit === "joker" ? "🃏" : rTxt}</div>
     `;
     return el;
@@ -806,23 +819,41 @@
       $("btn-mark-all-matched").classList.add("hidden");
       $("btn-clear-matched").classList.add("hidden");
       $("btn-confirm-score").classList.add("hidden");
+      $("btn-score-move-left").classList.add("hidden");
+      $("btn-score-move-right").classList.add("hidden");
       return;
     }
 
     $("btn-mark-all-matched").classList.remove("hidden");
     $("btn-clear-matched").classList.remove("hidden");
     $("btn-confirm-score").classList.remove("hidden");
+    $("btn-score-mode-mark").classList.toggle("active", scoringMode === "mark");
+    $("btn-score-mode-move").classList.toggle("active", scoringMode === "move");
+    $("btn-score-move-left").classList.toggle("hidden", scoringMode !== "move");
+    $("btn-score-move-right").classList.toggle("hidden", scoringMode !== "move");
+    $("btn-score-move-left").disabled = scoreSelectedIdx === null || scoreSelectedIdx <= 0;
+    $("btn-score-move-right").disabled = scoreSelectedIdx === null || scoreSelectedIdx >= hand.length - 1;
+
     $("scoring-title").textContent = `${state.players[activeIdx]} — Score Your Hand`;
-    $("scoring-subtitle").textContent = "Tap every card used in a valid book or run to dim it (0 pts). Only bright cards count.";
+    $("scoring-subtitle").textContent = scoringMode === "mark"
+      ? "Tap cards in valid books or runs (green border = 0 pts). Unmarked cards count toward your score."
+      : "Tap a card to select it, then use ◀ Move / Move ▶ to group your books and runs together.";
 
     let leftover = 0;
     hand.forEach((card, idx) => {
       const isMatched = matchedIdxSet.has(idx);
       if (!isMatched) leftover += cardPoints(card, state.wildRank);
-      const cEl = renderCardEl(card, state.wildRank, { matched: isMatched });
+      const cEl = renderCardEl(card, state.wildRank, {
+        matched: isMatched,
+        selected: scoringMode === "move" && scoreSelectedIdx === idx
+      });
       cEl.onclick = () => {
-        if (matchedIdxSet.has(idx)) matchedIdxSet.delete(idx);
-        else matchedIdxSet.add(idx);
+        if (scoringMode === "mark") {
+          if (matchedIdxSet.has(idx)) matchedIdxSet.delete(idx);
+          else matchedIdxSet.add(idx);
+        } else {
+          scoreSelectedIdx = scoreSelectedIdx === idx ? null : idx;
+        }
         renderScoringScreen();
       };
       hGrid.appendChild(cEl);
@@ -830,7 +861,8 @@
 
     $("scoring-live-pts").textContent = `${leftover} pts`;
   }
-function renderSummaryReveal() {
+
+  function renderSummaryReveal() {
     const list = $("reveal-list");
     list.innerHTML = "";
     const laidMap = state.laidDownMap || [];
@@ -862,7 +894,11 @@ function renderSummaryReveal() {
       const laidIdxArr = laidMap[i] || [];
       (state.hands[i] || []).forEach((c, idx) => {
         const isMatched = laidIdxArr.includes(idx);
-        handRow.appendChild(renderCardEl(c, state.wildRank, { matched: isMatched, mini: true }));
+        handRow.appendChild(renderCardEl(c, state.wildRank, {
+          matched: isMatched,
+          unmatchedAudit: !isMatched,
+          mini: true
+        }));
       });
 
       cardBox.appendChild(header);
@@ -894,6 +930,8 @@ function renderSummaryReveal() {
         state.laidDownMap[i] = [];
         state.phase = "scoring";
         matchedIdxSet = new Set();
+        scoreSelectedIdx = null;
+        scoringMode = "mark";
         passScoringIdx = i;
         saveState();
       };
@@ -1039,6 +1077,8 @@ function renderSummaryReveal() {
     state.lastRoundPts = state.players.map((_, i) => i === state.firstOutIndex ? -1 : 0);
     state.laidDownMap = state.players.map((p, i) => i === state.firstOutIndex ? (state.hands[i] || []).map((_, idx) => idx) : []);
     matchedIdxSet = new Set();
+    scoreSelectedIdx = null;
+    scoringMode = "mark";
     saveState();
   }
 
@@ -1088,6 +1128,24 @@ function renderSummaryReveal() {
     render();
   }
 
+  function moveScoringCard(dir) {
+    if (scoreSelectedIdx === null) return;
+    const activeIdx = mode === "online" && myPlayerIndex != null ? myPlayerIndex : passScoringIdx;
+    const hand = state.hands[activeIdx];
+    const target = scoreSelectedIdx + dir;
+    if (target < 0 || target >= hand.length) return;
+
+    [hand[scoreSelectedIdx], hand[target]] = [hand[target], hand[scoreSelectedIdx]];
+
+    const wasSelMatched = matchedIdxSet.has(scoreSelectedIdx);
+    const wasTargetMatched = matchedIdxSet.has(target);
+    if (wasSelMatched) matchedIdxSet.add(target); else matchedIdxSet.delete(target);
+    if (wasTargetMatched) matchedIdxSet.add(scoreSelectedIdx); else matchedIdxSet.delete(scoreSelectedIdx);
+
+    scoreSelectedIdx = target;
+    renderScoringScreen();
+  }
+
   // Event wiring
   $("draw-pile").onclick = () => {
     const isMyTurn = mode === "pass" || myPlayerIndex === state?.turnIndex;
@@ -1096,6 +1154,20 @@ function renderSummaryReveal() {
 
   $("btn-move-left").onclick = () => moveSelectedCard(-1);
   $("btn-move-right").onclick = () => moveSelectedCard(1);
+
+  $("btn-score-mode-mark").onclick = () => {
+    scoringMode = "mark";
+    scoreSelectedIdx = null;
+    renderScoringScreen();
+  };
+
+  $("btn-score-mode-move").onclick = () => {
+    scoringMode = "move";
+    renderScoringScreen();
+  };
+
+  $("btn-score-move-left").onclick = () => moveScoringCard(-1);
+  $("btn-score-move-right").onclick = () => moveScoringCard(1);
 
   $("btn-discard").onclick = () => {
     if (selectedCardIdx === null || state.turnPhase !== "discard") return;
@@ -1140,6 +1212,8 @@ function renderSummaryReveal() {
     if (!state.laidDownMap) state.laidDownMap = state.players.map(() => []);
     state.laidDownMap[activeIdx] = Array.from(matchedIdxSet);
     matchedIdxSet = new Set();
+    scoreSelectedIdx = null;
+    scoringMode = "mark";
 
     const allDone = state.scoredFlags.every(Boolean);
     if (allDone) {
